@@ -1,91 +1,67 @@
-name: Cherry Elliot Fix V1.1
-on:
-  workflow_dispatch:
+name: Cherry Elliot Fix - Build Ubuntu
 
-permissions:
-  contents: read
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
 
 jobs:
   build:
-    runs-on: macos-15
-    timeout-minutes: 120
+    runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Baixar repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Java 17
+        uses: actions/setup-java@v4
         with:
-          distribution: temurin
+          distribution: 'temurin'
           java-version: '17'
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
 
-      - name: Prepare Android build tools
-        shell: bash
+      - name: Instalar utilitários Linux
         run: |
-          set -eu
-          python3 -m pip install fonttools capstone lz4 zstandard
-          command -v cmake >/dev/null || brew install cmake
-          command -v ninja >/dev/null || brew install ninja
-          SDK="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
-          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_HOME=$SDK/ndk/28.2.13676358" >> "$GITHUB_ENV"
-          SDKMANAGER="$(command -v sdkmanager || true)"
-          if [ -z "$SDKMANAGER" ]; then
-            SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          sudo apt-get update
+          sudo apt-get install -y zip unzip curl wget
+
+      # ==========================================================
+      # MANTENHA AQUI OS PASSOS DO SEU PATCH OU COMPILAÇÃO
+      # (Se tiver "brew install", troque por "sudo apt-get install -y")
+      # ==========================================================
+      - name: Compilar ou aplicar patch no APK
+        run: |
+          # Exemplo Gradle:
+          # chmod +x gradlew
+          # ./gradlew assembleRelease
+          echo "Substitua pelo comando do seu projeto"
+
+      - name: Alinhar e assinar APK final
+        run: |
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          # Ajuste o caminho se o seu repo tiver um APK de entrada e outro de saída
+          APK_IN=$(find . -name "*.apk" -not -path "./.git/*" | head -n 1)
+
+          if [ -z "$APK_IN" ]; then
+            echo "Erro: nenhum APK encontrado após o build."
+            exit 1
           fi
-          (set +o pipefail; yes | "$SDKMANAGER" --licenses >/dev/null)
-          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
 
-      - name: Download exact source and apply patch
-        shell: bash
-        run: |
-          set -eu
-          git clone --depth 1 --branch cherry-v1.2.1-353 https://github.com/skoghostz/cherry-native.git cherry-source
-          unzip -q Cherry_Elliot_Fix_V1_1_Validado_Fonte.zip -d elliot-patch
-          python3 elliot-patch/aplicar.py "$PWD/cherry-source"
+          "$BUILD_TOOLS/zipalign" -f -v 4 "$APK_IN" aligned.apk
 
-      - name: Build Switch 2 dependencies
-        shell: bash
-        run: |
-          set -eu
-          zsh cherry-source/android/ondevice/build.sh "$RUNNER_TEMP/elliot-build"
+          keytool -genkey -v -keystore release-temp.keystore \
+            -storepass android -alias fixkey -keypass android \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Fix, OU=Dev, O=Dev, L=SP, S=SP, C=BR"
 
-      - name: Build Switch 1 dependencies
-        shell: bash
-        run: |
-          set -eu
-          W="$RUNNER_TEMP/elliot-s1"
-          zsh cherry-source/s1/android/ondevice/build.sh "$W"
-          sh cherry-source/s1/dm/peanuts/pack_worker/build.sh "$W/stage" "$W/py/prefix/include/python3.14"
-          S="$RUNNER_TEMP/elliot-build/stage"
-          cp "$W/stage/lib/libdmsh_xlate.so" "$S/lib/libdmsh_xlate_s1.so"
-          for lib in libdmsh_spvn.so libdmsh_rwspin.so libunoodle.so; do
-            cp "$W/stage/lib/$lib" "$S/lib/$lib"
-          done
-          mkdir -p "$S/python/bin"
-          cp "$W/stage/python/bin/nxpack_worker" "$S/python/bin/"
-          P=python/lib/python3.14
-          cp -R "$W/stage/$P/site-packages/lz4/frame" "$S/$P/site-packages/lz4/"
-          cp "$W/stage/$P/lib-dynload/"_nx*.so "$S/$P/lib-dynload/"
-          python3 cherry-source/s1/dm/gfx/tools/xlate_tree.py --check-lib "$S/lib/libdmsh_xlate_s1.so"
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks release-temp.keystore \
+            --ks-pass pass:android \
+            --key-pass pass:android \
+            --out Cherry-Elliot-Fix-signed.apk \
+            aligned.apk
 
-      - name: Build experimental APK
-        shell: bash
-        run: |
-          set -eu
-          cd cherry-source/android/app
-          printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
-          chmod +x gradlew
-          ./gradlew "-PnxPackStage=$RUNNER_TEMP/elliot-build/stage" -PnxGames=0400B6302227E000 -PnxFlavor=standard -PnxApp=elliotfix "-PnxLabel=Cherry Elliot Fix" -PnxCommit=43de8e8ae1 -PnxBranch=elliotfix -PnxDirty=true -PnxVersion=0.1-elliotfix apk -x peanutsJvmTest
-          test -s out/cherry-native-0.1-elliotfix-standard.apk
-          cp out/cherry-native-0.1-elliotfix-standard.apk "$GITHUB_WORKSPACE/Cherry-Elliot-Fix-V1.1.apk"
-
-      - name: Upload APK
+      - name: Enviar APK pronto (Artifact)
         uses: actions/upload-artifact@v4
         with:
-          name: Cherry-Elliot-Fix-V1.1-APK
-          path: Cherry-Elliot-Fix-V1.1.apk
-          if-no-files-found: error
+          name: Cherry-Elliot-Fix-APK
+          path: Cherry-Elliot-Fix-signed.apk
