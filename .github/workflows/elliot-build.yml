@@ -1,4 +1,4 @@
-name: Cherry Elliot Fix V1.1 - Build V4
+name: Cherry Elliot Fix V1.1 - Build V5 Intel
 on:
   workflow_dispatch:
 
@@ -7,7 +7,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
@@ -72,7 +72,7 @@ jobs:
           cp "$W/stage/$P/lib-dynload/"_nx*.so "$S/$P/lib-dynload/"
           python3 cherry-source/s1/dm/gfx/tools/xlate_tree.py --check-lib "$S/lib/libdmsh_xlate_s1.so"
 
-      - name: Build experimental APK V4
+      - name: Build experimental APK V5 Intel
         shell: bash
         run: |
           set -eux
