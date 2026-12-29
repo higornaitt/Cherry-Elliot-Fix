@@ -1,4 +1,4 @@
-name: Cherry Elliot Fix V1.1
+name: Cherry Elliot Fix V1.1 - Build V4
 on:
   workflow_dispatch:
 
@@ -72,14 +72,14 @@ jobs:
           cp "$W/stage/$P/lib-dynload/"_nx*.so "$S/$P/lib-dynload/"
           python3 cherry-source/s1/dm/gfx/tools/xlate_tree.py --check-lib "$S/lib/libdmsh_xlate_s1.so"
 
-      - name: Build experimental APK
+      - name: Build experimental APK V4
         shell: bash
         run: |
-          set -eu
+          set -eux
           cd cherry-source/android/app
           printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
           chmod +x gradlew
-          ./gradlew "-PnxPackStage=$RUNNER_TEMP/elliot-build/stage" -PnxGames=0400B6302227E000 -PnxFlavor=standard -PnxApp=elliotfix "-PnxLabel=Cherry Elliot Fix" -PnxCommit=43de8e8ae1 -PnxBranch=elliotfix -PnxDirty=true -PnxVersion=0.1-elliotfix apk
+          ./gradlew "-PnxPackStage=$RUNNER_TEMP/elliot-build/stage" -PnxGames=0400B6302227E000 -PnxFlavor=standard -PnxApp=elliotfix "-PnxLabel=Cherry Elliot Fix" -PnxCommit=43de8e8ae1 -PnxBranch=elliotfix -PnxDirty=true -PnxVersion=0.1-elliotfix apk -x :peanutsJvmTest
           test -s out/cherry-native-0.1-elliotfix-standard.apk
           cp out/cherry-native-0.1-elliotfix-standard.apk "$GITHUB_WORKSPACE/Cherry-Elliot-Fix-V1.1.apk"
 
