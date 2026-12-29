@@ -21,6 +21,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+
       - name: Prepare Android build tools
         shell: bash
         run: |
@@ -37,6 +38,7 @@ jobs:
           fi
           (set +o pipefail; yes | "$SDKMANAGER" --licenses >/dev/null)
           "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
+
       - name: Download exact source and apply patch
         shell: bash
         run: |
@@ -44,15 +46,46 @@ jobs:
           git clone --depth 1 --branch cherry-v1.2.1-353 https://github.com/skoghostz/cherry-native.git cherry-source
           unzip -q Cherry_Elliot_Fix_V1_1_Validado_Fonte.zip -d elliot-patch
           python3 elliot-patch/aplicar.py "$PWD/cherry-source"
+
+      - name: Build Switch 2 dependencies
+        shell: bash
+        run: |
+          set -eu
+          zsh cherry-source/android/ondevice/build.sh "$RUNNER_TEMP/elliot-build"
+
+      - name: Build Switch 1 dependencies
+        shell: bash
+        run: |
+          set -eu
+          W="$RUNNER_TEMP/elliot-s1"
+          zsh cherry-source/s1/android/ondevice/build.sh "$W"
+          sh cherry-source/s1/dm/peanuts/pack_worker/build.sh "$W/stage" "$W/py/prefix/include/python3.14"
+          S="$RUNNER_TEMP/elliot-build/stage"
+          cp "$W/stage/lib/libdmsh_xlate.so" "$S/lib/libdmsh_xlate_s1.so"
+          for lib in libdmsh_spvn.so libdmsh_rwspin.so libunoodle.so; do
+            cp "$W/stage/lib/$lib" "$S/lib/$lib"
+          done
+          mkdir -p "$S/python/bin"
+          cp "$W/stage/python/bin/nxpack_worker" "$S/python/bin/"
+          P=python/lib/python3.14
+          cp -R "$W/stage/$P/site-packages/lz4/frame" "$S/$P/site-packages/lz4/"
+          cp "$W/stage/$P/lib-dynload/"_nx*.so "$S/$P/lib-dynload/"
+          python3 cherry-source/s1/dm/gfx/tools/xlate_tree.py --check-lib "$S/lib/libdmsh_xlate_s1.so"
+
       - name: Build experimental APK
         shell: bash
         run: |
           set -eu
-          zsh elliot-patch/compilar_mac.sh "$PWD/cherry-source" "$RUNNER_TEMP/elliot-build"
-          test -s cherry-source/android/app/out/nxnative-android-elliotfix.apk
+          cd cherry-source/android/app
+          printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
+          chmod +x gradlew
+          ./gradlew "-PnxPackStage=$RUNNER_TEMP/elliot-build/stage" -PnxGames=0400B6302227E000 -PnxFlavor=standard -PnxApp=elliotfix "-PnxLabel=Cherry Elliot Fix" -PnxCommit=43de8e8ae1 -PnxBranch=elliotfix -PnxDirty=true -PnxVersion=0.1-elliotfix apk
+          test -s out/cherry-native-0.1-elliotfix-standard.apk
+          cp out/cherry-native-0.1-elliotfix-standard.apk "$GITHUB_WORKSPACE/Cherry-Elliot-Fix-V1.1.apk"
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Cherry-Elliot-Fix-V1.1-APK
-          path: cherry-source/android/app/out/nxnative-android-elliotfix.apk
+          path: Cherry-Elliot-Fix-V1.1.apk
           if-no-files-found: error
